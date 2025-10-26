@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Панель кассира</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>💼 Панель кассира</h1>
+        
+        <!-- QR Scanner -->
+        <div class="card">
+            <h2>Сканировать QR клиента</h2>
+            <input type="text" id="qrInput" placeholder="Отсканируйте или введите QR код" autofocus>
+            <button onclick="loadUser()" class="btn btn-primary">Загрузить</button>
+        </div>
+
+        <!-- User Info -->
+        <div id="userInfo" style="display:none;" class="card">
+            <h3 id="userName"></h3>
+            <p>Баланс: <strong id="userPoints"></strong> баллов</p>
+        </div>
+
+        <!-- Add Purchase -->
+        <div class="card">
+            <h2>Начислить за покупку</h2>
+            <input type="number" id="amount" placeholder="Сумма покупки (₽)">
+            <input type="text" id="receiptNumber" placeholder="Номер чека">
+            <button onclick="addPurchase()" class="btn btn-primary">Начислить баллы</button>
+        </div>
+
+        <!-- Accept Device -->
+        <div class="card">
+            <h2>Принять устройство</h2>
+            <select id="deviceType">
+                <option value="">Тип устройства</option>
+                <option value="Одноразовый вейп">Одноразовый вейп</option>
+                <option value="Pod-система">Pod-система</option>
+                <option value="Вейп-мод">Вейп-мод</option>
+            </select>
+            <input type="text" id="deviceBrand" placeholder="Бренд">
+            <input type="file" id="devicePhoto" accept="image/*">
+            <button onclick="acceptDevice()" class="btn btn-primary">Принять устройство</button>
+        </div>
+
+        <!-- Redeem Reward -->
+        <div class="card">
+            <h2>Выдать награду</h2>
+            <input type="text" id="rewardQR" placeholder="QR код награды">
+            <button onclick="redeemReward()" class="btn btn-primary">Выдать</button>
+        </div>
+    </div>
+
+    <script>
+        let currentUser = null;
+        const STORE_ID = 1;
+        const CASHIER_TELEGRAM_ID = 123456; // Change this
+
+        async function loadUser() {
+            const qr = document.getElementById('qrInput').value;
+            const telegramId = qr.replace('VAPE_USER_', '');
+            
+            try {
+                const response = await fetch(`/api/user/${telegramId}`);
+                currentUser = await response.json();
+                
+                document.getElementById('userName').textContent = `${currentUser.first_name} ${currentUser.last_name}`;
+                document.getElementById('userPoints').textContent = currentUser.points;
+                document.getElementById('userInfo').style.display = 'block';
+            } catch (error) {
+                alert('Ошибка загрузки пользователя');
+            }
+        }
+
+        async function addPurchase() {
+            if (!currentUser) return alert('Сначала загрузите пользователя');
+            
+            const amount = document.getElementById('amount').value;
+            const receiptNumber = document.getElementById('receiptNumber').value;
+            
+            try {
+                const response = await fetch('/api/cashier/add-purchase', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        telegram_id: currentUser.telegram_id,
+                        amount: parseFloat(amount),
+                        receipt_number: receiptNumber,
+                        store_id: STORE_ID,
+                        cashier_telegram_id: CASHIER_TELEGRAM_ID
+                    })
+                });
+                
+                const result = await response.json();
+                alert(`✅ Начислено ${result.points_added} баллов!`);
+                loadUser();
+            } catch (error) {
+                alert('Ошибка начисления баллов');
+            }
+        }
+
+        async function acceptDevice() {
+            if (!currentUser) return alert('Сначала загрузите пользователя');
+            
+            const deviceType = document.getElementById('deviceType').value;
+            const brand = document.getElementById('deviceBrand').value;
+            const photo = document.getElementById('devicePhoto').files[0];
+            
+            const formData = new FormData();
+            formData.append('telegram_id', currentUser.telegram_id);
+            formData.append('device_type', deviceType);
+            formData.append('brand', brand);
+            formData.append('store_id', STORE_ID);
+            formData.append('cashier_telegram_id', CASHIER_TELEGRAM_ID);
+            if (photo) formData.append('photo', photo);
+            
+            try {
+                const response = await fetch('/api/cashier/accept-device', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const result = await response.json();
+                alert(`♻️ Устройство принято! Начислено ${result.points_added} баллов`);
+                loadUser();
+            } catch (error) {
+                alert('Ошибка приёма устройства');
+            }
+        }
+
+        async function redeemReward() {
+            const qrCode = document.getElementById('rewardQR').value;
+            
+            try {
+                const response = await fetch('/api/cashier/redeem-reward', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        qr_code: qrCode,
+                        cashier_telegram_id: CASHIER_TELEGRAM_ID,
+                        store_id: STORE_ID
+                    })
+                });
+                
+                const result = await response.json();
+                alert(`✅ Награда "${result.reward}" выдана!`);
+            } catch (error) {
+                alert('Ошибка выдачи награды');
+            }
+        }
+    </script>
+</body>
+</html>
